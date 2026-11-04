@@ -1,30 +1,11 @@
 import java.util.ArrayList;
 
-/*
- * Hospital
- *
- * Patients and Doctors are stores in here. Hospital class
- * depends on Patient->state for its operation.
- *
- * A patient is assigned as 'out side' if its state is WAITING_OUTSIDE.
- *
- * Emergency rooms are treated as a semaphore with only the hospital
- * handling it privately.
- */
-
 public class Hospital {
-	/*
-	 * hospital only have 2 emergency rooms
-	 */
 	private const int emergency_room_count = 2;
 
 	private ArrayList<Patient> patients;
 	private ArrayList<Doctor> doctors;
 
-	/*
-	 * array of indices in patients.
-	 * representing the waiting room
-	 */
 	private ArrayList<Patient> waitingRoom;
 	private Semaphore waitingRoomSem;
 
@@ -33,10 +14,6 @@ public class Hospital {
 	private Semaphore waitingEmpty;
 	private Smepahore waitingFull;
 
-	/*
-	 * the value stored in this semaphore represents the number
-	 * of rooms in the facility.
-	 */
 	private Semaphore emRooms;
 
 	public Hospital(
@@ -92,10 +69,6 @@ public class Hospital {
 		}
 	}
 	
-	/*
-	 * Doctor with index of docId in doctors is trying to acquire
-	 * an emergency room.
-	 */
 	public int acquireRoom(Doctor doc) {
 	}
 
@@ -105,10 +78,6 @@ public class Hospital {
 	public Patient nextPatient(Doctor doc) {
 	}
 	
-	/*
-	 * assigned doctor could operate on patient, and sends him back to the
-	 * hospital.
-	 */
 	public void putPatient(Doctor doc, Patient patient) {
 	}
 };

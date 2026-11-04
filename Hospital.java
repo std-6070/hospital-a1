@@ -53,7 +53,7 @@ public class Hospital {
 		int pi = 0;
 		int in = 0;
 
-		for(int i = 0; i < doctors_count; i++)
+		for(int i = 0; i < doctors.size(); i++)
 			doctors.get(i).start();
 
 		while(true) {

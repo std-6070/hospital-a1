@@ -1,83 +1,113 @@
-import java.util.ArrayList;
+import java.util.Queue
+import java.util.ArrayDeque
+import java.util.ArrayList
+
 
 public class Hospital {
-	private const int emergency_room_count = 2;
 
-	private ArrayList<Patient> patients;
-	private ArrayList<Doctor> doctors;
+	private class PatientQueue {
+		private Queue<Patient> list = new ArrayDeque<>();
+		private Semaphore availble = new Semaphore(1);
+		private Semaphore full = new Semaphore(0);
+		private Semaphore empty;
 
-	private ArrayList<Patient> waitingRoom;
-	private Semaphore waitingRoomSem;
-
-	private int waitingRoomCount;
-
-	private Semaphore waitingEmpty;
-	private Smepahore waitingFull;
-
-	private Semaphore emRooms;
-
-	public Hospital(
-			int waiting_room_count,
-			int patients_count,
-			int doctors_count) {
-
-		patients = new ArrayList<>(patients_count);
-		doctors = new ArrayList<>(doctors_count);
-		waitingRoom = new ArrayList<>(waiting_room_count);
-
-		for(int i = 0; i < patients_count; i++) {
-			Patient p = new Patient("P" + i);
-			p.setState(WAITING_OUTSIDE);
-			patients.add(p);
+		public PatientQueue(int size) {
+			empty = new Semaphore(size);
 		}
 
-		for(int i = 0; i < waiting_room_count; i++)
-			waitingRoom.add(-1);
+		public void add(Patient p) {
+			empty.wait();
+			availble.wait();
+
+			list.add(p);
+
+			full.signal();
+			availble.signal();
+		}
+
+		public Patient poll() {
+			full.wait();
+			availble.wait();
+
+			Patient p = list.poll();
+
+			empty.signal();
+			availble.signal();
+
+			return p;
+		}
+	}
+
+	static final int TREATMENT_ROOMS = 2;
+
+	static int patients_count;
+	static int doctors_count;
+	static int waiting_room_count;
+
+	static ArrayList<Doctor> doctors = ArrayList<>();
+
+	static PatientQueue outside;
+	static PatientQueue waiting;
+
+	private Thread arrivals_thread;
+	private Thread receptionist_thread;
+
+	static int treated = 0;
+
+	static boolean done() { return treated == patients_count; }
+
+	public Hospital(
+			int waiting_room_size,
+			int patients_size,
+			int doctors_size) {
+
+		waiting_room_count = waiting_room_size;
+		patients_count = patients_size;
+		doctors_count = doctors_size;
 
 		for(int i = 0; i < doctors_count; i++) {
-			Doctor d = new Doctor("D" + i);
+			int doctorId = i;
+			Doctor d = new Doctor(doctorId);
+
 			doctors.add(d);
 		}
 
-		emRooms = new Semaphore(emergency_room_count);
-		waitingEmpty = new Semaphore(waiting_room_count);
-		waitingFull = new Semaphore(0);
-		waitingRoomSem = new Semaphore(1);
+		outside = new PatientQueue(patients_count);
+		waiting = new PatientQueue(waiting_room_count);
 
-		waitingRoomCount = waiting_room_count;
+		arrivals_thread = new Thread(() -> arrivals());
+		receptionist_thread = new Thread(() -> receptionist());
+	}
+
+	static void arrivals() {
+		for(int i = 0; i < patients_count; i++) {
+			int patientId = i;
+			outside.add(new Patient(patientId));
+		}
+	}
+
+	static void receptionist() {
+		while(!done()) {
+			Patient p = outside.poll();
+			if(p == null) continue;
+
+			waiting.add(p);
+		}
 	}
 
 	public void work() {
+		arrivals_thread.start();
+		receptionist_thread.start();
 
-		// boolean shouldExit = false;
-		int pi = 0;
-		int in = 0;
-
-		for(int i = 0; i < doctors.size(); i++)
-			doctors.get(i).start();
-
-		while(true) {
-			
-			waitingEmpty.wait();
-			waitingRoomSem.wait();
-			
-			in = (in + 1) % waitingRoomCount;
-			waitingRoom.set(in, it.next());
-
-			waitingFull.signal();
-			waitingRoomSem.signal();
+		for(Doctor d : doctors) {
+			d.start();
 		}
-	}
 	
-	public int acquireRoom(Doctor doc) {
-	}
-
-	public void releaseRoom(Doctor doc, int room) {
-	}
-
-	public Patient nextPatient(Doctor doc) {
-	}
-	
-	public void putPatient(Doctor doc, Patient patient) {
+		try {
+			arrivals_thread.join();
+			receptionist_thread.join();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
 	}
 };

@@ -1,50 +1,80 @@
-import java.util.Queue
-import java.util.ArrayDeque
-import java.util.ArrayList
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.Queue;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 
 
 public class Hospital {
-
-	private class PatientQueue {
+	static class PatientQueue {
 		private Queue<Patient> list = new ArrayDeque<>();
 		private Semaphore availble = new Semaphore(1);
 		private Semaphore full = new Semaphore(0);
 		private Semaphore empty;
+		private int size;
+		private int counter;
 
 		public PatientQueue(int size) {
+			this.size = size;
 			empty = new Semaphore(size);
 		}
 
-		public void add(Patient p) {
-			empty.wait();
-			availble.wait();
-
-			list.add(p);
-
-			full.signal();
-			availble.signal();
+		public boolean isFull() {
+			return counter == size;
 		}
 
-		public Patient poll() {
-			full.wait();
-			availble.wait();
+		public boolean tryAdd(Patient p, int timeoutMillis) {
+			try {
+				if(!empty.tryAcquire(timeoutMillis))
+					return false;
 
-			Patient p = list.poll();
+				availble.acquire();
 
-			empty.signal();
-			availble.signal();
+				list.add(p);
 
-			return p;
+				full.release();
+				availble.release();
+			} catch (InterruptedException e) {}
+			finally {
+				counter++;
+				return true;
+			}
+		}
+
+		public void add(Patient p) {
+			tryAdd(p, 0x7FFFFFFF);
+		}
+
+		public Patient poll(int timeoutMillis) {
+			Patient p = null;
+			try {
+				if(!full.tryAcquire(timeoutMillis))
+					return null;
+
+				availble.acquire();
+
+				p = list.poll();
+
+				empty.release();
+				availble.release();
+			} catch(InterruptedException e) { return null; }
+			finally {
+				if(p != null)
+					counter--;
+
+				return p;
+			}
 		}
 	}
 
 	static final int TREATMENT_ROOMS = 2;
 
+	static Semaphore treatmentRooms;
+
 	static int patients_count;
 	static int doctors_count;
 	static int waiting_room_count;
 
-	static ArrayList<Doctor> doctors = ArrayList<>();
+	static ArrayList<Thread> doctors = new ArrayList<>();
 
 	static PatientQueue outside;
 	static PatientQueue waiting;
@@ -54,7 +84,8 @@ public class Hospital {
 
 	static int treated = 0;
 
-	static boolean done() { return treated == patients_count; }
+	static synchronized boolean done() { return treated == patients_count; }
+	static synchronized void finishPatient(Patient p) { treated++; System.out.println("Patient " + p.getId() + " left."); }
 
 	public Hospital(
 			int waiting_room_size,
@@ -67,31 +98,61 @@ public class Hospital {
 
 		for(int i = 0; i < doctors_count; i++) {
 			int doctorId = i;
-			Doctor d = new Doctor(doctorId);
+			Thread doctor = new Thread(new Doctor(doctorId, this));
 
-			doctors.add(d);
+			doctors.add(doctor);
 		}
 
 		outside = new PatientQueue(patients_count);
 		waiting = new PatientQueue(waiting_room_count);
+		treatmentRooms = new Semaphore(TREATMENT_ROOMS);
 
 		arrivals_thread = new Thread(() -> arrivals());
 		receptionist_thread = new Thread(() -> receptionist());
 	}
 
+	public void returnPatient(Patient patient) {
+		// try to put back in the waiting room.
+		// or send back outside
+
+		boolean added = waiting.tryAdd(patient, 0);
+		if(!added) {
+			System.out.println("The waiting room is full.");
+			System.out.println("Patient " + patient.getId() + " is waiting outside for an availble seat.");
+			outside.add(patient);
+		}
+	}
+
 	static void arrivals() {
 		for(int i = 0; i < patients_count; i++) {
-			int patientId = i;
-			outside.add(new Patient(patientId));
+			Patient patient = new Patient(i);
+
+			outside.add(patient);
+			System.out.println("Patient " + patient.getId() + " arrived.");
+
+			if(waiting.isFull()) {
+				System.out.println("The waiting room is full.");
+				System.out.println("Patient " + patient.getId() + " is waiting outside for an availble seat.");
+			}
+
+			try {
+				Thread.sleep(200 + ThreadLocalRandom.current().nextInt(0, 100));
+			} catch (InterruptedException e) { Thread.currentThread().interrupt(); }
 		}
 	}
 
 	static void receptionist() {
 		while(!done()) {
-			Patient p = outside.poll();
+			Patient p = outside.poll(50);
 			if(p == null) continue;
 
 			waiting.add(p);
+			System.out.println("Patient " + p.getId() + " entered the waiting room.");
+		}
+
+		// wait all doctors
+		for(Thread doctor : doctors) {
+			try { doctor.join(); } catch(InterruptedException e) {};
 		}
 	}
 
@@ -99,15 +160,12 @@ public class Hospital {
 		arrivals_thread.start();
 		receptionist_thread.start();
 
-		for(Doctor d : doctors) {
-			d.start();
-		}
+		for(Thread doctor : doctors)
+			doctor.start();
 	
 		try {
 			arrivals_thread.join();
 			receptionist_thread.join();
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-		}
+		} catch (InterruptedException e) { Thread.currentThread().interrupt(); }
 	}
 };

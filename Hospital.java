@@ -28,43 +28,27 @@ public class Hospital {
 			boolean added = false;
 
 			try {
-
-				// Try to acquire an empty seat
 				if (!empty.tryAcquire(timeoutMillis)) {
 					return false;
 				}
 
 				emptyAcquired = true;
 
-				// Lock the queue
 				availble.acquire();
 				lockAcquired = true;
 
-				// Add patient
 				list.add(p);
 				counter++;
 
 				added = true;
-
-			} catch (InterruptedException e) {
-
-				Thread.currentThread().interrupt();
-
-			} finally {
-
-				// Release queue lock
+			} catch (InterruptedException e) { Thread.currentThread().interrupt(); } finally {
 				if (lockAcquired) {
 					availble.release();
 				}
 
 				if (added) {
-
-					// Notify consumers
 					full.release();
-
 				} else if (emptyAcquired) {
-
-					// Return the reserved empty seat
 					empty.release();
 				}
 			}
@@ -128,12 +112,8 @@ public class Hospital {
 		patients_count = patients_size;
 		doctors_count = doctors_size;
 
-		for(int i = 0; i < doctors_count; i++) {
-			int doctorId = i;
-			Thread doctor = new Thread(new Doctor(doctorId, this));
-
-			doctors.add(doctor);
-		}
+		for(int i = 0; i < doctors_count; i++)
+			doctors.add(new Doctor(i, this));
 
 		outside = new PatientQueue(patients_count);
 		waiting = new PatientQueue(waiting_room_count);
@@ -144,9 +124,6 @@ public class Hospital {
 	}
 
 	public void returnPatient(Patient patient) {
-		// try to put back in the waiting room.
-		// or send back outside
-
 		boolean added = waiting.tryAdd(patient, 0);
 		if(!added) {
 			System.out.println("The waiting room is full.");

@@ -113,7 +113,7 @@ public class Hospital {
 		doctors_count = doctors_size;
 
 		for(int i = 0; i < doctors_count; i++)
-			doctors.add(new Doctor(i, this));
+			doctors.add(new Thread(new Doctor(i, this)));
 
 		outside = new PatientQueue(patients_count);
 		waiting = new PatientQueue(waiting_room_count);

@@ -23,21 +23,53 @@ public class Hospital {
 		}
 
 		public boolean tryAdd(Patient p, int timeoutMillis) {
+			boolean emptyAcquired = false;
+			boolean lockAcquired = false;
+			boolean added = false;
+
 			try {
-				if(!empty.tryAcquire(timeoutMillis))
+
+				// Try to acquire an empty seat
+				if (!empty.tryAcquire(timeoutMillis)) {
 					return false;
+				}
 
+				emptyAcquired = true;
+
+				// Lock the queue
 				availble.acquire();
+				lockAcquired = true;
 
+				// Add patient
 				list.add(p);
-
-				full.release();
-				availble.release();
-			} catch (InterruptedException e) {}
-			finally {
 				counter++;
-				return true;
+
+				added = true;
+
+			} catch (InterruptedException e) {
+
+				Thread.currentThread().interrupt();
+
+			} finally {
+
+				// Release queue lock
+				if (lockAcquired) {
+					availble.release();
+				}
+
+				if (added) {
+
+					// Notify consumers
+					full.release();
+
+				} else if (emptyAcquired) {
+
+					// Return the reserved empty seat
+					empty.release();
+				}
 			}
+
+			return added;
 		}
 
 		public void add(Patient p) {
